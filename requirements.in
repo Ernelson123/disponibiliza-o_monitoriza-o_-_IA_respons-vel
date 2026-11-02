@@ -1,0 +1,11 @@
+# Direct dependencies
+
+pandas
+scikit-learn
+fastapi
+uvicorn
+pydantic
+skops
+scipy
+shap
+prometheus-client

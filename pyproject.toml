@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "churn"
+version = "0.1.0"
+description = "AI Service in Production: Telco Customer Churn Prediction"
+requires-python = ">=3.13"
+dependencies = [] # Dependencies are managed via requirements.txt
+
+[project.optional-dependencies]
+dev = []
