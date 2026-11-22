@@ -28,3 +28,17 @@
   - **Fix**: Added `pkgs.stdenv.cc.cc.lib` and `pkgs.zlib` to `shell.nix`, exported them in `LD_LIBRARY_PATH`, and recreated the `.venv` from scratch.
 - **Data Validation**: Implemented `DatasetLoader` in `src/churn/data.py` with strict schema validation (expected columns, empty checks, allowed categories).
 - **Testing**: Added `tests/test_data.py` with 3 passing tests to verify valid data loads, missing columns fail, and invalid categories fail.
+
+## 2026-11-03 - Conclusão das Fases 4 e 5: Dados e Preparação
+- **Sucesso**: Todos os 10 testes unitários passaram (`python -m pytest tests/ -v`).
+- **Validação de Dados**: O `DatasetLoader` rejeita corretamente esquemas inválidos e categorias desconhecidas, garantindo a qualidade dos dados na entrada.
+- **Preparação**: O `Pipeline` do scikit-learn trata corretamente os espaços em branco em `TotalCharges` e lida com categorias novas (`handle_unknown='ignore'`), prevenindo falhas (500 Internal Server Error) em produção.
+- **Drift**: A função `create_drift_reference` gera corretamente os quantis (numéricos) e proporções (categóricos) de referência para o futuro monitor de drift.
+- **Ambiente**: O ambiente NixOS (`shell.nix`) com `virtualenv` e `python -m pip` está totalmente funcional e reprodutível.
+
+## 2026-11-04 - Phase 7: Modeling & Experimentation (Completed)
+- Successfully executed `scripts/train.py`.
+- **Key Finding**: The `Dummy` classifier showed a slightly higher PR-AUC (0.6327) than Logistic Regression (0.6313) due to the trapezoidal rule calculation on constant predictions. However, the Dummy has a Recall of 0.0000, making it useless for business.
+- **Decision**: Explicitly selected `LogisticRegression` as the best model because it achieves a strong Recall of 78.34% and a ROC-AUC of 84.14%, aligning with our goal to minimize False Negatives (lost customers).
+- The model was securely serialized using `skops.io` to `models/best_model_LogisticRegression.skops`, preventing arbitrary code execution risks associated with `pickle`.
+- Metrics logged to `reports/experimentos.csv`.
