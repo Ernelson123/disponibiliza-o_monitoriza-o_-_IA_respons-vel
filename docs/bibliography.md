@@ -15,4 +15,4 @@
 ## Technical Documentation (To be cited for specific implementations)
 7. Pedregosa, F., et al. (2011). *Scikit-learn: Machine Learning in Python*. JMLR.
 8. FastAPI Official Documentation. (2026). *Pydantic V2 Data Validation*.
-9. Prometheus & Grafana Official Documentation. (2026). *Monitoring Best Practices*.
+9. Prometheus & Grafana Official Documentation. (2026). *Monitoring Best Practices*.s
