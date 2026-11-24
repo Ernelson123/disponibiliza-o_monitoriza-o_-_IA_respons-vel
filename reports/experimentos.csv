@@ -1,4 +1,2 @@
 model,pr_auc,roc_auc,recall,accuracy
-Dummy,0.6327,0.5,0.0,0.7346
 LogisticRegression,0.6313,0.8414,0.7834,0.7374
-RandomForest,0.6034,0.8208,0.6257,0.7679

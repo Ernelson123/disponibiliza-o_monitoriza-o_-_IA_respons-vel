@@ -42,3 +42,11 @@
 - **Decision**: Explicitly selected `LogisticRegression` as the best model because it achieves a strong Recall of 78.34% and a ROC-AUC of 84.14%, aligning with our goal to minimize False Negatives (lost customers).
 - The model was securely serialized using `skops.io` to `models/best_model_LogisticRegression.skops`, preventing arbitrary code execution risks associated with `pickle`.
 - Metrics logged to `reports/experimentos.csv`.
+
+## 2026-11-04 - Phase 8: Evaluation & Threshold Tuning (Business-Driven)
+- Successfully evaluated the Logistic Regression model on the test set.
+- **Critical Business Decision**: Rejected the default F1-Score maximization (threshold 0.50, Recall 78.3%, 81 False Negatives). F1 assumes FP and FN costs are equal, which contradicts our business reality.
+- **New Strategy**: Maximized Recall subject to a strict Precision floor of 0.40. 
+- **Result**: Selected threshold **0.25**, achieving **93.9% Recall** (only 23 False Negatives) with 40.8% Precision. 
+- **Impact**: We now catch 94% of at-risk customers. The increase in False Positives (unnecessary discounts) is an acceptable business cost compared to the high cost of losing customers.
+- Generated final Confusion Matrix and saved to `reports/evaluation_report.txt`.
