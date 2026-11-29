@@ -50,3 +50,11 @@
 - **Result**: Selected threshold **0.25**, achieving **93.9% Recall** (only 23 False Negatives) with 40.8% Precision. 
 - **Impact**: We now catch 94% of at-risk customers. The increase in False Positives (unnecessary discounts) is an acceptable business cost compared to the high cost of losing customers.
 - Generated final Confusion Matrix and saved to `reports/evaluation_report.txt`.
+
+## 2026-11-04 - Phase 9: API Construction (FastAPI)
+- Implemented `src/churn/api/` with FastAPI and Pydantic v2.
+- **Contract**: `POST /predict` accepts 20 features, returns probability, class, version, and top factors.
+- **Security**: Model loaded via `skops.io` with explicit `trusted=untrusted_types` (CVE-2024-37065 compliant).
+- **Business Logic**: Applied the 0.25 threshold inside the `ModelService` to maximize Recall (94%).
+- **Validation**: Pydantic automatically rejects invalid schemas with HTTP 422.
+- Added `tests/test_api.py` to verify health, valid predictions, and input validation.
