@@ -26,6 +26,10 @@ jobs:
         pip install -r requirements-dev.txt
         pip install -e .
 
+    - name: Train model (generate for CI)
+      run: |
+        python scripts/train.py
+
     - name: Run Tests (pytest)
       run: |
         python -m pytest tests/ -v
