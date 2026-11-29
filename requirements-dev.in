@@ -1,6 +1,7 @@
 pytest
+pytest-cov
+mypy
 httpx
 ruff
 bandit
 pip-audit
-pip-tools
