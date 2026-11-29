@@ -58,3 +58,11 @@
 - **Business Logic**: Applied the 0.25 threshold inside the `ModelService` to maximize Recall (94%).
 - **Validation**: Pydantic automatically rejects invalid schemas with HTTP 422.
 - Added `tests/test_api.py` to verify health, valid predictions, and input validation.
+
+## 2026-11-04 - Phase 10: Docker & CI (Completed)
+- Built Docker image successfully using `python:3.13-slim`.
+- **Verification**: `docker-compose up --build` shows "✅ Model loaded securely from /app/models/best_model_LogisticRegression.skops" — confirming skops works inside the container.
+- **Note**: Accessing root `/` returns 404 (expected — no root endpoint defined). Correct endpoints are `/health`, `/predict`, and `/docs`.
+- Tested API via Swagger UI at http://127.0.0.1:8000/docs.
+- Volume mount for `./models` works: model updates don't require rebuilding the image.
+- Removed obsolete `version:` key from docker-compose.yml (warning cleanup).
