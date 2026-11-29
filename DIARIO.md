@@ -66,3 +66,10 @@
 - Tested API via Swagger UI at http://127.0.0.1:8000/docs.
 - Volume mount for `./models` works: model updates don't require rebuilding the image.
 - Removed obsolete `version:` key from docker-compose.yml (warning cleanup).
+
+## 2026-11-04 - Phase 11: Metrics & Prometheus (Completed)
+- Successfully integrated `prometheus-client` into the FastAPI application.
+- Created `src/churn/metrics.py` defining `churn_predictions_total` (Counter) and `churn_prediction_latency_seconds` (Histogram).
+- Implemented a FastAPI middleware to automatically record latency and count requests/errors for every endpoint.
+- Exposed the `/metrics` endpoint, which is now successfully scraped by the Prometheus container in `docker-compose.yml`.
+- Verified output: 5 successful predictions and 2 errors (422 validation) correctly recorded.
