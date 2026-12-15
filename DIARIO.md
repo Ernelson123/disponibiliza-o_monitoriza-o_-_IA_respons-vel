@@ -73,3 +73,12 @@
 - Implemented a FastAPI middleware to automatically record latency and count requests/errors for every endpoint.
 - Exposed the `/metrics` endpoint, which is now successfully scraped by the Prometheus container in `docker-compose.yml`.
 - Verified output: 5 successful predictions and 2 errors (422 validation) correctly recorded.
+## 2026-12-15 - Phase 14: Grafana Dashboard (COMPLETED)
+- Added Grafana service to `docker-compose.yml` (port 3000, admin/admin).
+- Configured Prometheus data source (http://churn-prometheus:9090).
+- Created dashboard "Churn Service Monitor" with 3 thresholded panels:
+  - Total Predictions (green) — churn_predictions_total
+  - Drift Alerts (green/yellow/red) — churn_drift_alerts_total
+  - PSI per Feature (gauge, 0.1/0.2 thresholds) — churn_drift_psi
+- Verified live: tenure=9999 turns PSI red (25%), others stay green (5%).
+- Phase 14 done. Project at 14/15 phases. Next: Phase 15 (final delivery).
