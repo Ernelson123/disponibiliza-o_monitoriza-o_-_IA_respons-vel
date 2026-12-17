@@ -32,6 +32,10 @@ def metrics():
 async def metrics_middleware(request: Request, call_next):
     """Middleware to record latency and count requests/errors."""
     start_time = time.time()
+
+     # Ignora os scrapes do Prometheus — só conta pedidos de negócio
+    if request.url.path == "/metrics":
+        return await call_next(request)
     
     response = await call_next(request)
     

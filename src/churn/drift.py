@@ -1,6 +1,17 @@
 """
-Drift Monitor: Detects data drift using PSI and KS Test.
-Compares incoming production data against the training reference.
+Anomaly Detector & Early Warning System.
+
+Detects single-point anomalies in production data by comparing
+incoming values against training percentiles (q10/q90).
+
+Note: This is a real-time outlier detector, not a full PSI calculation.
+True Population Stability Index requires batch aggregation of production
+data over time windows. This module serves as the "First Line of Defense"
+and could be complemented by a nightly batch PSI job in production.
+
+References:
+- PSI: https://en.wikipedia.org/wiki/Population_stability_index
+- Outlier Detection: https://scikit-learn.org/stable/modules/outlier_detection.html
 """
 import json
 import numpy as np
