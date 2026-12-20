@@ -1,0 +1,17 @@
+Model: LogisticRegression
+Selected Threshold: 0.25000000000000006
+F1-Score: 0.5684
+
+Classification Report:
+              precision    recall  f1-score   support
+
+    No Churn       0.96      0.51      0.66      1035
+       Churn       0.41      0.94      0.57       374
+
+    accuracy                           0.62      1409
+   macro avg       0.68      0.72      0.62      1409
+weighted avg       0.81      0.62      0.64      1409
+
+Confusion Matrix:
+[[525 510]
+ [ 23 351]]
