@@ -25,3 +25,7 @@ DRIFT_WINDOW_SIZE = 500
 # In production, this MUST be set via environment variables. 
 # We do NOT use a hardcoded fallback secret for security reasons.
 API_KEY = os.getenv("CHURN_API_KEY")
+
+# Monitoring: fraction of the window outside training q10-q90 that triggers an alert.
+# Normal data sits around 0.2 by construction; 0.5 avoids per-client false positives.
+PSI_ALERT_THRESHOLD = float(os.getenv("PSI_ALERT_THRESHOLD", 0.5))
