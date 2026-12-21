@@ -1,6 +1,9 @@
 """
 Generate a synthetic dataset for CI/CD pipelines.
 This ensures the training pipeline can be tested without exposing the real IBM dataset.
+
+FAIRNESS NOTE: gender and SeniorCitizen are included in the synthetic data
+for schema compatibility, but are EXCLUDED from training (see preprocessing.py).
 """
 import pandas as pd
 import numpy as np
@@ -11,7 +14,6 @@ from churn.config import DATA_DIR
 def generate_synthetic_dataset(output_path: Path = None, n: int = 100, seed: int = 42):
     """
     Generates a synthetic Telco Churn-like dataset with the same schema as the real one.
-    Used in CI/CD to validate the pipeline without exposing proprietary data.
     """
     if output_path is None:
         output_path = DATA_DIR / "raw" / "telco_churn.csv"
