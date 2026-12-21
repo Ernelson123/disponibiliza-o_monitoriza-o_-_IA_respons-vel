@@ -1,20 +1,25 @@
 """
-Script to run the training pipeline, log results, and save the best model.
+Script to run the training pipeline, log results, save the best model, 
+and generate the statistical reference for drift detection.
 """
 import sys
 from pathlib import Path
-
-# Add project root to path so we can import 'churn'
-sys.path.append(str(Path(__file__).resolve().parent.parent))
-
+import json
 import pandas as pd
 import skops.io as sio
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.model_selection import train_test_split
+from sklearn.metrics import (
+    average_precision_score, roc_auc_score, recall_score, 
+    accuracy_score, f1_score
+)
+
+# Add project root to path so we can import 'churn'
+sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 from churn.data import DatasetLoader
-from churn.preprocessing import build_preprocessor
+from churn.preprocessing import build_preprocessor, create_drift_reference
 from churn.config import DATA_DIR, MODELS_DIR, REPORTS_DIR, RANDOM_STATE
 
 def main():
@@ -48,21 +53,21 @@ def main():
     lr_pipeline.fit(X_train, y_train)
     
     # 4. Evaluate
-    from sklearn.metrics import precision_recall_curve, auc, recall_score, accuracy_score, roc_auc_score
-    
     y_pred = lr_pipeline.predict(X_test)
     y_proba = lr_pipeline.predict_proba(X_test)[:, 1]
     
-    precision, recall, _ = precision_recall_curve(y_test, y_proba)
-    pr_auc = auc(recall, precision)
+    # ✅ MELHORADO: Usar average_precision_score (padrão oficial) em vez de auc(recall, precision)
+    pr_auc = average_precision_score(y_test, y_proba)
     roc_auc = roc_auc_score(y_test, y_proba)
     rec = recall_score(y_test, y_pred)
     acc = accuracy_score(y_test, y_pred)
+    f1 = f1_score(y_test, y_pred) # ✅ NOVO: Adicionado F1-Score
     
     print(f"\n📊 Logistic Regression Results:")
-    print(f"   PR-AUC:   {pr_auc:.4f}")
+    print(f"   PR-AUC:   {pr_auc:.4f} ← Primary metric")
     print(f"   ROC-AUC:  {roc_auc:.4f}")
     print(f"   Recall:   {rec:.4f}")
+    print(f"   F1-Score: {f1:.4f}")
     print(f"   Accuracy: {acc:.4f}")
     
     # 5. Save Results to CSV
@@ -73,6 +78,7 @@ def main():
         'pr_auc': round(pr_auc, 4),
         'roc_auc': round(roc_auc, 4),
         'recall': round(rec, 4),
+        'f1_score': round(f1, 4), # ✅ NOVO
         'accuracy': round(acc, 4)
     }])
     metrics_path = reports_dir / "experimentos.csv"
@@ -86,6 +92,12 @@ def main():
     
     sio.dump(lr_pipeline, model_path)
     print(f"🏆 Best model (LogisticRegression) saved securely to {model_path}")
+
+    # 7. ✅ NOVO: Generate Drift Reference from TRAINING data (MLOps Best Practice)
+    print("\n📏 Generating Drift Reference from training data (to prevent data leakage)...")
+    drift_path = DATA_DIR / "drift_reference.json"
+    create_drift_reference(X_train, drift_path)
+    print(f"🛡️ Drift reference saved to {drift_path}")
 
 if __name__ == "__main__":
     main()

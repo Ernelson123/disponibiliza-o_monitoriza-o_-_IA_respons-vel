@@ -6,51 +6,14 @@ import numpy as np
 import skops.io as sio
 from pathlib import Path
 from typing import Dict, Any, List
+import logging
 
-from churn.config import MODELS_DIR, DATA_DIR, RANDOM_STATE
+from churn.config import MODELS_DIR, DATA_DIR, RANDOM_STATE, DECISION_THRESHOLD
 from churn.drift import DriftMonitor
 
-DECISION_THRESHOLD = 0.25
 MODEL_VERSION = "v1.0.0"
 
-# Mapeamento legível das features (3 numéricas + 43 OneHot = 46 total)
-FEATURE_NAMES = [
-    # Numéricas (3)
-    "tenure", "MonthlyCharges", "TotalCharges",
-    # gender (2)
-    "gender_Female", "gender_Male",
-    # SeniorCitizen (2)
-    "SeniorCitizen_0", "SeniorCitizen_1",
-    # Partner (2)
-    "Partner_No", "Partner_Yes",
-    # Dependents (2)
-    "Dependents_No", "Dependents_Yes",
-    # PhoneService (2)
-    "PhoneService_No", "PhoneService_Yes",
-    # MultipleLines (3)
-    "MultipleLines_No", "MultipleLines_Yes", "MultipleLines_No phone service",
-    # InternetService (3)
-    "InternetService_Fiber optic", "InternetService_DSL", "InternetService_No",
-    # OnlineSecurity (3)
-    "OnlineSecurity_No", "OnlineSecurity_Yes", "OnlineSecurity_No internet service",
-    # OnlineBackup (3)
-    "OnlineBackup_No", "OnlineBackup_Yes", "OnlineBackup_No internet service",
-    # DeviceProtection (3)
-    "DeviceProtection_No", "DeviceProtection_Yes", "DeviceProtection_No internet service",
-    # TechSupport (3)
-    "TechSupport_No", "TechSupport_Yes", "TechSupport_No internet service",
-    # StreamingTV (3)
-    "StreamingTV_No", "StreamingTV_Yes", "StreamingTV_No internet service",
-    # StreamingMovies (3)
-    "StreamingMovies_No", "StreamingMovies_Yes", "StreamingMovies_No internet service",
-    # Contract (3)
-    "Contract_Month-to-month", "Contract_Two year", "Contract_One year",
-    # PaperlessBilling (2)
-    "PaperlessBilling_Yes", "PaperlessBilling_No",
-    # PaymentMethod (4)
-    "PaymentMethod_Electronic check", "PaymentMethod_Mailed check",
-    "PaymentMethod_Bank transfer (automatic)", "PaymentMethod_Credit card (automatic)"
-]
+logger = logging.getLogger(__name__)
 
 
 class ModelService:
@@ -58,6 +21,7 @@ class ModelService:
         self.model_path = MODELS_DIR / "best_model_LogisticRegression.skops"
         self.pipeline = None
         self.drift_monitor = DriftMonitor()
+        self.feature_names = None
         self._load_model()
 
     def _load_model(self):
@@ -67,16 +31,44 @@ class ModelService:
 
         untrusted_types = sio.get_untrusted_types(file=str(self.model_path))
         self.pipeline = sio.load(self.model_path, trusted=untrusted_types)
+        
+        # Extrair feature names dinamicamente do pipeline
+        self.feature_names = self._get_feature_names()
+        
         print(f"✅ Model loaded securely from {self.model_path}")
-        print(f"✅ Feature names mapped: {len(FEATURE_NAMES)} features")
+        print(f"✅ Feature names extracted dynamically: {len(self.feature_names)} features")
+
+    def _get_feature_names(self) -> List[str]:
+        """Extrai os nomes das features diretamente do pipeline treinado."""
+        # O pipeline principal tem um passo 'preprocessor' que é outro Pipeline
+        inner_pipeline = self.pipeline.named_steps['preprocessor']
+        
+        # Dentro desse Pipeline, o passo 'preprocessor' é o ColumnTransformer real
+        column_transformer = inner_pipeline.named_steps['preprocessor']
+        
+        feature_names = []
+        
+        # Features numéricas
+        numeric_features = column_transformer.named_transformers_['num'].feature_names_in_
+        feature_names.extend(numeric_features)
+        
+        # Features categóricas (OneHotEncoded)
+        categorical_features = column_transformer.named_transformers_['cat'].feature_names_in_
+        ohe = column_transformer.named_transformers_['cat'].named_steps['onehot']
+        
+        for feature, categories in zip(categorical_features, ohe.categories_):
+            for category in categories:
+                feature_names.append(f"{feature}_{category}")
+        
+        return feature_names
 
     def _get_top_factors(self, df_input: pd.DataFrame) -> List[str]:
         """
         Calculates top 3 factors using Linear SHAP logic (Coefficient * Feature Value).
         """
-        # Transform input using the full pipeline (up to preprocessor)
-        preprocessor_pipeline = self.pipeline.named_steps['preprocessor']
-        X_transformed = preprocessor_pipeline.transform(df_input)
+        # Transform input using the inner pipeline
+        inner_pipeline = self.pipeline.named_steps['preprocessor']
+        X_transformed = inner_pipeline.transform(df_input)
 
         # Get coefficients
         coefs = self.pipeline.named_steps['classifier'].coef_[0]
@@ -85,7 +77,7 @@ class ModelService:
         contributions = X_transformed[0] * coefs
 
         # Create list of (feature_name, absolute_contribution)
-        feature_contributions = list(zip(FEATURE_NAMES, np.abs(contributions)))
+        feature_contributions = list(zip(self.feature_names, np.abs(contributions)))
 
         # Sort by impact (descending)
         feature_contributions.sort(key=lambda x: x[1], reverse=True)
@@ -97,27 +89,38 @@ class ModelService:
         """
         Runs prediction on a single record.
         """
-        # 1. Convert dict to DataFrame
-        df_input = pd.DataFrame([input_data])
+        try:
+            # 1. Convert dict to DataFrame
+            df_input = pd.DataFrame([input_data])
 
-        # 2. Check Drift
-        self.drift_monitor.check_drift(df_input)
+            # 2. Check Drift (Early Warning System)
+            self.drift_monitor.check_drift(df_input)
 
-        # 3. Predict Probability
-        proba = self.pipeline.predict_proba(df_input)[0][1]
+            # 3. Predict Probability
+            proba = self.pipeline.predict_proba(df_input)[0][1]
 
-        # 4. Apply Business Threshold
-        prediction = "churn" if proba >= DECISION_THRESHOLD else "no_churn"
+            # 4. Apply Business Threshold
+            prediction = "churn" if proba >= DECISION_THRESHOLD else "no_churn"
 
-        # 5. Get Top Factors
-        top_factors = self._get_top_factors(df_input)
+            # 5. Get Top Factors (SHAP-equivalent)
+            top_factors = self._get_top_factors(df_input)
 
-        return {
-            "churn_probability": round(float(proba), 4),
-            "predicted_class": prediction,
-            "model_version": MODEL_VERSION,
-            "top_factors": top_factors
-        }
+            # 6. Log prediction for audit trail
+            logger.info(
+                f"Prediction | tenure={input_data.get('tenure')} | "
+                f"prob={proba:.4f} | class={prediction} | "
+                f"top_factors={top_factors}"
+            )
+
+            return {
+                "churn_probability": round(float(proba), 4),
+                "predicted_class": prediction,
+                "model_version": MODEL_VERSION,
+                "top_factors": top_factors
+            }
+        except Exception as e:
+            logger.error(f"Prediction failed: {str(e)}")
+            raise
 
 
 # Singleton instance

@@ -1,7 +1,8 @@
 # Project Decisions: AI Service in Production (Theme 10)
-**Date:** 2026-10-10  
+**Initial Date:** 2026-10-10  
+**Last Updated:** 2026-12-16 (3rd Interim Session)  
 **Student:** Ernelson Barros  
-**Course:** Engenharia Informatica 
+**Course:** Engenharia Informática  
 
 ## 1. Problem Statement
 **Business Problem:** Identify customers at risk of churn to enable proactive retention actions.
@@ -12,7 +13,7 @@
 
 ## 2. Dataset Selection
 - **Name:** Telco Customer Churn (IBM Sample Dataset)
-- **Source:** Publicly available fictitious dataset
+- **Source:** Publicly available fictitious dataset (Kaggle)
 - **Size:** ~7,043 customers, 21 features
 - **Target Variable:** `Churn` (Yes/No) - approximately 27% positive class
 - **Justification:** 
@@ -21,68 +22,77 @@
   - Contains sensitive attributes (`gender`, `SeniorCitizen`) enabling real-world bias/fairness audit
   - Includes behavioral features (tenure, contract type, payment method) for explainability analysis
 
-**Data Handling:** The raw CSV will NOT be committed to Git. Its origin, license status, and SHA-256 hash will be documented in `data/README.md`.
+**Data Governance:** 
+- The raw CSV is **excluded from Git** via `.gitignore`. 
+- A **Data Card** (`data/README.md`) documents the provenance, CC0 license, and SHA-256 hash for integrity verification.
+- **Future Evolution:** Integration with DVC (Data Version Control) for enterprise-grade data tracking.
 
 ## 3. Technical Stack & Justification
 
 | Component | Choice | Why |
 |-----------|--------|-----|
-| **Python** | 3.13 | Active security support until Oct 2029; avoids 3.10 EOL (Oct 2026) |
-| **scikit-learn Pipeline** | Full Pipeline | Bundles preprocessing + model; prevents data leakage between train/production |
-| **skops.io** | Model serialization | Secure alternative to pickle/joblib (avoids arbitrary code execution) |
-| **FastAPI + Pydantic v2** | API framework | Automatic strict input validation (cybersecurity); auto-generated `/docs` |
-| **Docker + docker-compose** | Containerization | 100% reproducibility for evaluator with single command |
-| **SHAP** | Explainability | Global + local explanations; model-agnostic |
-| **Prometheus + Grafana** | Monitoring | Industry-standard metrics collection and visualization |
-| **pytest** | Testing | Python standard; integrates with CI/CD |
+| **Python** | 3.13 | Active security support; modern type hinting. |
+| **scikit-learn Pipeline** | Full Pipeline | Bundles preprocessing + model; prevents data leakage between train/production. |
+| **skops.io** | Model serialization | Secure alternative to pickle/joblib (prevents arbitrary code execution - CVE-2024-37065). |
+| **FastAPI + Pydantic v2** | API framework | Automatic strict input validation (HTTP 422 on schema errors); auto-generated `/docs`. |
+| **Docker + docker-compose** | Containerization | 100% reproducibility; orchestrates API, Prometheus, and Grafana. |
+| **Explainability** | Native Coefficients (SHAP-equivalent) | Uses Logistic Regression coefficients for local explanations. Avoids heavy `shap` library dependencies, keeping the Docker container lightweight while maintaining mathematical equivalence for linear models. |
+| **Prometheus + Grafana** | Monitoring | Industry-standard metrics collection and real-time visual dashboarding. |
+| **GitHub Actions** | CI/CD | Automated testing, security audits (`pip-audit`, `bandit`), and deterministic builds using **synthetic data generation** to avoid external dependencies. |
 
 ## 4. Evaluation Metrics
 **Primary Metrics (due to class imbalance):**
-- **PR-AUC (Average Precision)**: Focuses on positive class performance
-- **Recall (Churn class)**: Minimizes false negatives (missed churners)
+- **PR-AUC (Average Precision)**: Focuses on positive class performance (more informative than ROC-AUC for imbalanced data).
+- **Recall (Churn class)**: Minimizes false negatives (missed churners).
 
 **Secondary Metrics:**
 - Precision, F1-Score, ROC-AUC
-- **Accuracy will be reported but explicitly rejected** as a decision metric (baseline predicting "no churn" achieves ~73%)
+- **Accuracy:** Explicitly rejected as a primary decision metric (baseline predicting "no churn" achieves ~73%).
 
-**Decision Threshold:** Will be tuned based on business cost of False Negatives vs. False Positives.
+**Decision Threshold:** Tuned from 0.50 to **0.25** based on business cost analysis (False Negatives cost ~500€ vs. False Positives ~20€), reducing missed churners by 71%.
 
 ## 5. Responsible AI Scope
-| Aspect | Implementation |
-|--------|----------------|
-| **Explainability** | SHAP (global feature importance + per-prediction explanations) |
-| **Fairness** | Subgroup analysis (gender, senior citizen) comparing recall and false positive rates |
-| **Monitoring** | Custom PSI (Population Stability Index) + Kolmogorov-Smirnov test for drift detection |
-| **Governance** | Model version activation requires explicit human approval (no auto-retraining) |
-| **Privacy** | Logs store request IDs only, never full client attributes |
-| **Security** | Input validation via Pydantic; API key authentication; rate limiting |
+
+| Aspect | Implementation Status | Details |
+|--------|-----------------------|---------|
+| **Explainability** | ✅ Implemented | Local explanations via model coefficients (Top 3 factors per prediction). |
+| **Fairness** | ✅ Implemented | `gender` and `SeniorCitizen` excluded from training to prevent disparate treatment; kept for post-hoc audit. |
+| **Monitoring** | ✅ Implemented | Real-time **Outlier Detection** (percentile-based q10/q90) for immediate alerts. **Batch PSI** planned for Phase 15 (Apache Airflow/Spark). |
+| **Governance** | ✅ Implemented | Model version activation requires explicit human approval (Human-in-the-loop). |
+| **Privacy** | ✅ Implemented | Logs store aggregated metrics only; `customerID` discarded during preprocessing. No PII in Prometheus/Grafana. |
+| **Security (Supply Chain)** | ✅ Implemented | `skops.io` for models, `pip-tools` for dependency hashing, `bandit` for static analysis. |
+| **API Security** | 🟡 Planned (Phase 15) | Rate Limiting (`slowapi`) and API Key authentication to prevent abuse. |
 
 ## 6. Research Questions
-1. **How to detect model degradation without immediate labels?** → PSI + KS test on input distributions
-2. **Are there performance differences across demographic subgroups?** → FairnessReport comparing metrics by gender/age
-3. **Which model best balances performance and explainability?** → Compare Logistic Regression vs. Random Forest with SHAP analysis
+1. **How to detect model degradation without immediate labels?** → Implemented real-time Outlier Detection (Early Warning System) based on training percentiles. Batch PSI and Concept Drift (via Feedback Loop) are planned for the final phase.
+2. **Are there performance differences across demographic subgroups?** → Addressed via Fairness by Exclusion (removing sensitive attributes from training) and post-hoc subgroup analysis.
+3. **Which model best balances performance and explainability?** → Logistic Regression selected over Random Forest due to superior interpretability (native coefficients) and sufficient performance (ROC-AUC 84.14%).
 
 ## 7. Project Scope (In/Out)
-**In Scope:**
-- Baseline + 2 algorithms comparison
-- FastAPI with authentication
-- Docker containerization
-- Prometheus/Grafana monitoring
-- Drift detection with human-in-the-loop retraining
-- Bias/fairness analysis
+
+**In Scope (Completed by 3rd Session):**
+- Baseline + 2 algorithms comparison (Logistic Regression selected)
+- FastAPI with strict Pydantic validation
+- Docker containerization (API + Prometheus + Grafana)
+- Real-time monitoring dashboard with thresholded alerts
+- Outlier detection (Early Warning System)
+- Bias/fairness analysis (Exclusion of sensitive features)
 - GDPR and AI Act compliance analysis
+- Secure CI/CD pipeline (Synthetic data, `pip-audit`, `bandit`)
 
-**Out of Scope:**
-- Kubernetes orchestration
+**Out of Scope (Planned for Final Delivery - 31/12):**
+- Kubernetes orchestration (Docker Compose used for prototype)
 - Paid cloud infrastructure
-- Elaborate web UI
+- Elaborate web UI (Swagger UI and Grafana used instead)
 - Deep learning models
-- Real-time streaming data
+- Real-time streaming data (Batch processing used)
+- **API Hardening:** Rate Limiting and API Keys
+- **Advanced Drift:** Batch PSI calculation and Feedback Loop (Ground Truth)
 
-## 8. Key Dates
-- **2026-11-02:** Phase 1 decisions
-- **2026-11-11:** 1st Intermediate Session (proposal presentation)
-- **2026-11-25:** 2nd Intermediate Session (API prototype)
-- **2026-12-16:** 3rd Intermediate Session (drift, security, legal)
-- **2026-12-31 11:59:** Final Moodle submission
-- **2027-01-06:** Final defense
+## 8. Key Dates & Milestones
+- **2026-10-10:** Initial Project Decisions
+- **2026-11-11:** 1st Intermediate Session (Proposal)
+- **2026-11-25:** 2nd Intermediate Session (API Prototype)
+- **2026-12-16:** **3rd Intermediate Session (Current: Drift, Security, Legal, Dashboard)**
+- **2026-12-31:** Final Moodle Submission (Phase 15: Feedback Loop, API Hardening, Final Report)
+- **2027-01-06:** Final Defense

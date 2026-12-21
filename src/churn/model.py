@@ -7,7 +7,8 @@ import numpy as np
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.metrics import (
-    precision_recall_curve, auc, recall_score, accuracy_score, roc_auc_score
+    average_precision_score, recall_score, accuracy_score, 
+    roc_auc_score, f1_score
 )
 from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier
@@ -62,20 +63,36 @@ def train_and_evaluate(
         
         # Predictions and probabilities
         y_pred = pipeline.predict(X_test)
-        y_proba = pipeline.predict_proba(X_test)[:, 1]
+        
+        # DummyClassifier com 'most_frequent' pode não ter predict_proba consistente
+        # Protegemos com try/except para não crashar
+        try:
+            y_proba = pipeline.predict_proba(X_test)[:, 1]
+            has_proba = True
+        except (AttributeError, NotImplementedError):
+            has_proba = False
+            y_proba = None
 
-        # Calculate Metrics
-        precision, recall, _ = precision_recall_curve(y_test, y_proba)
-        pr_auc = auc(recall, precision)
-        roc_auc = roc_auc_score(y_test, y_proba)
+        # ✅ MELHORADO: Usar average_precision_score (consistente com evaluate.py)
         rec = recall_score(y_test, y_pred)
         acc = accuracy_score(y_test, y_pred)
+        f1 = f1_score(y_test, y_pred)
+        
+        if has_proba:
+            # ✅ CONSISTENTE com evaluate.py
+            pr_auc = average_precision_score(y_test, y_proba)
+            roc_auc = roc_auc_score(y_test, y_proba)
+        else:
+            # Para o Dummy, calcular métricas sem probabilidades
+            pr_auc = 0.0
+            roc_auc = 0.0
 
         results.append({
             'model': name,
             'pr_auc': round(pr_auc, 4),
             'roc_auc': round(roc_auc, 4),
             'recall': round(rec, 4),
+            'f1_score': round(f1, 4),  # ✅ NOVO
             'accuracy': round(acc, 4)
         })
 

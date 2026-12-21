@@ -14,12 +14,14 @@ REPORTS_DIR = BASE_DIR / "reports"
 # Reproducibility: Fixed seed ensures identical train/test splits and model initialization
 RANDOM_STATE = 42
 
-# Business Logic: Threshold for churn prediction
-# Default is 0.5, but will be tuned in Phase 8 based on FN/FP cost analysis
-DEFAULT_CHURN_THRESHOLD = 0.5
+# Business Logic: Centralized Threshold (Tuned in Phase 8)
+# Reads from environment variable (for production tuning) or defaults to the optimized 0.25
+DECISION_THRESHOLD = float(os.getenv("DECISION_THRESHOLD", 0.25))
 
 # Monitoring: Number of requests to keep in the drift sliding window
 DRIFT_WINDOW_SIZE = 500
 
-# Security: API Key for authentication (loaded from environment in production)
-API_KEY = os.getenv("CHURN_API_KEY", "dev-secret-key-change-in-production")
+# Security: API Key for authentication
+# In production, this MUST be set via environment variables. 
+# We do NOT use a hardcoded fallback secret for security reasons.
+API_KEY = os.getenv("CHURN_API_KEY")

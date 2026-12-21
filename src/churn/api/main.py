@@ -2,6 +2,7 @@
 FastAPI Application for Churn Prediction with Prometheus Metrics.
 """
 import time
+import logging
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import PlainTextResponse
 from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
@@ -10,14 +11,19 @@ from .schemas import ChurnInput, ChurnResponse
 from .service import model_service
 from ..metrics import PREDICTION_REQUESTS, PREDICTION_LATENCY
 
+# Configurar logging estruturado
+logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
+logger = logging.getLogger(__name__)
+
 app = FastAPI(
     title="Telco Churn Prediction API",
-    description="Service de IA em Produção (Tema 10)",
+    description="Serviço de IA em Produção (Tema 10) — Previsão de Churn com MLOps e IA Responsável",
     version="1.0.0"
 )
 
 @app.get("/health")
-def health_check():
+async def health_check():
+    """Health check endpoint — usado pelo Docker e orquestradores."""
     return {"status": "healthy", "model_loaded": model_service.pipeline is not None}
 
 @app.get("/metrics")
@@ -33,8 +39,8 @@ async def metrics_middleware(request: Request, call_next):
     """Middleware to record latency and count requests/errors."""
     start_time = time.time()
 
-     # Ignora os scrapes do Prometheus — só conta pedidos de negócio
-    if request.url.path == "/metrics":
+    # Ignora scrapes do Prometheus E endpoints de infraestrutura
+    if request.url.path in ["/metrics", "/health", "/docs", "/openapi.json", "/favicon.ico"]:
         return await call_next(request)
     
     response = await call_next(request)
@@ -44,19 +50,30 @@ async def metrics_middleware(request: Request, call_next):
     
     # Count requests by status code
     status = "success" if response.status_code < 400 else "error"
-    PREDICTION_REQUESTS.labels(status=status).inc()
+    PREDICTION_REQUESTS.labels(status=status, endpoint=request.url.path).inc()
     
     return response
 
 @app.post("/predict", response_model=ChurnResponse)
-def predict_churn(input_data: ChurnInput):
+async def predict_churn(input_data: ChurnInput, request: Request):
     """
     Predicts churn probability for a customer.
     Returns 422 if input is invalid (handled automatically by Pydantic).
     """
+    start = time.time()
     try:
         data_dict = input_data.model_dump()
         result = model_service.predict(data_dict)
+        
+        # Log estruturado (result é dict, usar [])
+        logger.info(
+            f"Prediction | tenure={data_dict.get('tenure')} | "
+            f"prob={result['churn_probability']:.4f} | "
+            f"class={result['predicted_class']} | "
+            f"time={time.time()-start:.3f}s"
+        )
+        
         return result
     except Exception as e:
+        logger.error(f"Prediction failed: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))

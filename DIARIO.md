@@ -2,8 +2,8 @@
 
 ## 2026-10-25 - Phase 2: Environment Setup
 - Initialized Git repository.
-- Created NixOS shell.nix for Python 3.13 isolation.
-- Configured pip-tools with hash verification for supply-chain security.
+- Created NixOS `shell.nix` for Python 3.13 isolation.
+- Configured `pip-tools` with hash verification for supply-chain security.
 - Successfully entered `nix-shell` (Python 3.13.1).
 - **Error:** `pytest: command not found`. 
 - **Cause:** Had not created or activated the `.venv` virtual environment yet. NixOS keeps the environment clean; packages must be installed inside the venv.
@@ -17,17 +17,14 @@
 - Created Traceability Matrix mapping assignment criteria to UML components and phases.
 - Initialized bibliography with foundational papers (CRISP-DM, SHAP, AI Act).
 
-## 2026-11-30 - Phase 4: Data Acquisition & Validation
+## 2026-11-02 - Phase 4 & 5: Data Acquisition & Validation
 - Placed `telco_churn.csv` in `data/raw/`.
-- Generated SHA-256 hash and documented it in `data/README.md`.
-- Implemented `DatasetLoader` in `src/churn/data.py` with strict schema validation.
-- Added tests in `tests/test_data.py` to verify missing columns and invalid categories are rejected.
-- All tests passing.
+- Generated SHA-256 hash and documented it in `data/README.md` (Data Card).
+- Implemented `DatasetLoader` in `src/churn/data.py` with strict schema validation (expected columns, empty checks, allowed categories).
+- Added tests in `tests/test_data.py` to verify valid data loads, missing columns fail, and invalid categories fail. All tests passing.
 - **Environment Fix**: Resolved `ImportError: libstdc++.so.6` and `libz.so.1` on NixOS. 
   - **Cause**: NixOS does not use standard FHS library paths, so C-extensions in `numpy`/`pandas` couldn't find them.
   - **Fix**: Added `pkgs.stdenv.cc.cc.lib` and `pkgs.zlib` to `shell.nix`, exported them in `LD_LIBRARY_PATH`, and recreated the `.venv` from scratch.
-- **Data Validation**: Implemented `DatasetLoader` in `src/churn/data.py` with strict schema validation (expected columns, empty checks, allowed categories).
-- **Testing**: Added `tests/test_data.py` with 3 passing tests to verify valid data loads, missing columns fail, and invalid categories fail.
 
 ## 2026-11-03 - Conclusão das Fases 4 e 5: Dados e Preparação
 - **Sucesso**: Todos os 10 testes unitários passaram (`python -m pytest tests/ -v`).
@@ -55,6 +52,7 @@
 - Implemented `src/churn/api/` with FastAPI and Pydantic v2.
 - **Contract**: `POST /predict` accepts 20 features, returns probability, class, version, and top factors.
 - **Security**: Model loaded via `skops.io` with explicit `trusted=untrusted_types` (CVE-2024-37065 compliant).
+- **Explainability**: Implemented local explainability via model coefficients (SHAP-equivalent for linear models), returning the `top_factors` in the API response without heavy dependencies.
 - **Business Logic**: Applied the 0.25 threshold inside the `ModelService` to maximize Recall (94%).
 - **Validation**: Pydantic automatically rejects invalid schemas with HTTP 422.
 - Added `tests/test_api.py` to verify health, valid predictions, and input validation.
@@ -72,13 +70,14 @@
 - Created `src/churn/metrics.py` defining `churn_predictions_total` (Counter) and `churn_prediction_latency_seconds` (Histogram).
 - Implemented a FastAPI middleware to automatically record latency and count requests/errors for every endpoint.
 - Exposed the `/metrics` endpoint, which is now successfully scraped by the Prometheus container in `docker-compose.yml`.
-- Verified output: 5 successful predictions and 2 errors (422 validation) correctly recorded.
+- Verified output: successful predictions and validation errors (422) correctly recorded.
+
 ## 2026-12-15 - Phase 14: Grafana Dashboard (COMPLETED)
-- Added Grafana service to `docker-compose.yml` (port 3000, admin/admin).
+- Added Grafana service to `docker-compose.yml` (port 3000).
 - Configured Prometheus data source (http://churn-prometheus:9090).
 - Created dashboard "Churn Service Monitor" with 3 thresholded panels:
-  - Total Predictions (green) — churn_predictions_total
-  - Drift Alerts (green/yellow/red) — churn_drift_alerts_total
-  - PSI per Feature (gauge, 0.1/0.2 thresholds) — churn_drift_psi
-- Verified live: tenure=9999 turns PSI red (25%), others stay green (5%).
+  - Total Predictions (green) — `churn_predictions_total`
+  - Drift Alerts (green/yellow/red) — `churn_drift_alerts_total`
+  - PSI per Feature (gauge, 0.1/0.2 thresholds) — `churn_drift_psi`
+- Verified live: `tenure=9999` turns PSI red (25%), others stay green (5%).
 - Phase 14 done. Project at 14/15 phases. Next: Phase 15 (final delivery).

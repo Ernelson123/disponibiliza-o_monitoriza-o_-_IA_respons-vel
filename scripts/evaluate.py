@@ -10,7 +10,7 @@ import skops.io as sio
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import (
     confusion_matrix, classification_report, precision_score, 
-    recall_score, f1_score
+    recall_score, f1_score, average_precision_score, roc_auc_score
 )
 
 # Add project root to path so we can import 'churn'
@@ -56,6 +56,13 @@ def main():
     print(f"🔍 [DEBUG] y_proba stats: min={y_proba.min():.4f}, max={y_proba.max():.4f}, mean={y_proba.mean():.4f}")
     print(f"🔍 [DEBUG] y_test value counts:\n{y_test.value_counts()}")
     
+    # ✅ NOVO: Calcular PR-AUC e ROC-AUC (métricas principais documentadas)
+    pr_auc = average_precision_score(y_test, y_proba)
+    roc_auc = roc_auc_score(y_test, y_proba)
+    print(f"\n📊 Model Performance (Probability-based):")
+    print(f"   PR-AUC:  {pr_auc:.4f}  ← Primary metric (imbalanced data)")
+    print(f"   ROC-AUC: {roc_auc:.4f}")
+    
     # 4. Threshold Tuning — Business-driven selection
     print("\n--- Threshold Analysis ---")
     print(f"{'Threshold':<10} | {'Precision':<10} | {'Recall':<10} | {'F1-Score':<10}")
@@ -65,7 +72,7 @@ def main():
     MIN_PRECISION = 0.40
     best_threshold = 0.5
     best_recall = 0.0
-    best_f1 = 0.0  # <-- Inicializar a variável
+    best_f1 = 0.0
     best_p = 0.0
     
     for threshold in np.arange(0.1, 0.51, 0.05):
@@ -79,8 +86,18 @@ def main():
         if p >= MIN_PRECISION and r > best_recall:
             best_recall = r
             best_threshold = threshold
-            best_f1 = f1  # <-- Guardar o F1 correspondente à melhor escolha
+            best_f1 = f1
             best_p = p
+    
+    # ✅ NOVO: Fallback caso nenhum threshold cumpra a regra de negócio
+    if best_recall == 0.0:
+        print("\n⚠️  WARNING: No threshold met the precision floor (0.40).")
+        print("   Falling back to default threshold 0.50.")
+        best_threshold = 0.50
+        y_pred_fallback = (y_proba >= 0.50).astype(int)
+        best_p = precision_score(y_test, y_pred_fallback, zero_division=0)
+        best_recall = recall_score(y_test, y_pred_fallback, zero_division=0)
+        best_f1 = f1_score(y_test, y_pred_fallback, zero_division=0)
     
     print(f"\n🎯 Selected Threshold: {best_threshold:.2f}")
     print(f"   → Recall: {best_recall:.3f} (catches {int(best_recall*100)}% of churners)")
@@ -93,26 +110,54 @@ def main():
     y_pred_final = (y_proba >= best_threshold).astype(int)
     
     print("\n--- Final Classification Report ---")
-    # Added zero_division=0 to suppress the warning
     print(classification_report(y_test, y_pred_final, target_names=['No Churn (0)', 'Churn (1)'], zero_division=0))
     
+    # ✅ MELHORADO: Confusion Matrix com alinhamento correto e labels de FN/FP
     print("--- Confusion Matrix ---")
     print("              Predicted No   Predicted Yes")
     cm = confusion_matrix(y_test, y_pred_final)
-    print(f"Actual No     {cm[0][0]:<15} {cm[0][1]}")
-    print(f"Actual Yes    {cm[1][0]:<15} {cm[1][1]}")
+    print(f"Actual No     {cm[0, 0]:>12}   {cm[0, 1]:>12}")
+    print(f"Actual Yes    {cm[1, 0]:>12}   {cm[1, 1]:>12}")
+    print(f"\n   → False Negatives (missed churners): {cm[1, 0]}")
+    print(f"   → False Positives (unnecessary discounts): {cm[0, 1]}")
+    
+    # ✅ NOVO: Business Cost Analysis (FN=500€, FP=20€)
+    fn_cost = cm[1, 0] * 500
+    fp_cost = cm[0, 1] * 20
+    total_cost = fn_cost + fp_cost
+    
+    y_pred_baseline = (y_proba >= 0.5).astype(int)
+    cm_baseline = confusion_matrix(y_test, y_pred_baseline)
+    baseline_cost = (cm_baseline[1, 0] * 500) + (cm_baseline[0, 1] * 20)
+    savings = baseline_cost - total_cost
+    
+    print(f"\n💰 Business Cost Analysis:")
+    print(f"   Cost of False Negatives: {cm[1, 0]} × 500€ = {fn_cost:,.0f}€")
+    print(f"   Cost of False Positives: {cm[0, 1]} × 20€  = {fp_cost:,.0f}€")
+    print(f"   Total Estimated Cost: {total_cost:,.0f}€")
+    print(f"\n💡 Savings vs. baseline (threshold=0.5):")
+    print(f"   Baseline cost: {baseline_cost:,.0f}€")
+    print(f"   Optimized cost: {total_cost:,.0f}€")
+    print(f"   Savings: {savings:,.0f}€ ({(savings/baseline_cost)*100:.1f}%)")
     
     # Save metrics to a text file for the report
     reports_dir = REPORTS_DIR
     reports_dir.mkdir(parents=True, exist_ok=True)
+    
+    # ✅ MELHORADO: Relatório agora inclui PR-AUC, ROC-AUC e Business Cost
     with open(reports_dir / "evaluation_report.txt", "w") as f:
         f.write(f"Model: {classifier_type}\n")
         f.write(f"Selected Threshold: {best_threshold}\n")
+        f.write(f"PR-AUC: {pr_auc:.4f} (primary metric)\n")
+        f.write(f"ROC-AUC: {roc_auc:.4f}\n")
         f.write(f"F1-Score: {best_f1:.4f}\n\n")
         f.write("Classification Report:\n")
         f.write(classification_report(y_test, y_pred_final, target_names=['No Churn', 'Churn'], zero_division=0))
         f.write("\nConfusion Matrix:\n")
         f.write(str(cm))
+        f.write(f"\n\nBusiness Cost Analysis:\n")
+        f.write(f"FN Cost: {fn_cost:,.0f}€ | FP Cost: {fp_cost:,.0f}€ | Total: {total_cost:,.0f}€\n")
+        f.write(f"Savings vs baseline: {savings:,.0f}€\n")
         
     print(f"📊 Evaluation report saved to {reports_dir / 'evaluation_report.txt'}")
 

@@ -32,13 +32,13 @@ class DatasetLoader:
     @classmethod
     def load(cls, file_path: Path) -> pd.DataFrame:
         """
-        Loads the CSV file and validates its schema.
+        Loads the CSV file, cleans known IBM dataset issues, and validates schema.
         
         Args:
             file_path: Path to the CSV file.
             
         Returns:
-            pd.DataFrame: The validated dataframe.
+            pd.DataFrame: The validated and cleaned dataframe.
             
         Raises:
             FileNotFoundError: If the file does not exist.
@@ -48,8 +48,42 @@ class DatasetLoader:
             raise FileNotFoundError(f"Dataset not found at {file_path}")
         
         df = pd.read_csv(file_path)
+        
+        # Clean known IBM Telco Churn dataset issues BEFORE validation
+        cls._clean_ibm_dataset_issues(df)
+        
         cls._validate_schema(df)
         return df
+
+    @classmethod
+    def _clean_ibm_dataset_issues(cls, df: pd.DataFrame) -> None:
+        """
+        Fixes known issues in the IBM Telco Churn dataset:
+        1. TotalCharges has spaces (" ") for tenure=0 customers
+        2. SeniorCitizen may be loaded as string instead of int
+        """
+        # Fix 1: TotalCharges - replace spaces/empty with 0, convert to numeric
+        if 'TotalCharges' in df.columns:
+            df['TotalCharges'] = (
+                df['TotalCharges']
+                .replace(' ', '0')
+                .replace('', '0')
+            )
+            df['TotalCharges'] = pd.to_numeric(df['TotalCharges'], errors='coerce')
+            df['TotalCharges'] = df['TotalCharges'].fillna(0.0)
+            
+            # Validate no negative values after cleaning
+            negative_mask = df['TotalCharges'] < 0
+            if negative_mask.any():
+                raise ValueError(
+                    f"TotalCharges contains {negative_mask.sum()} negative values after cleaning"
+                )
+        
+        # Fix 2: SeniorCitizen - ensure it's integer type
+        if 'SeniorCitizen' in df.columns:
+            df['SeniorCitizen'] = pd.to_numeric(
+                df['SeniorCitizen'], errors='coerce'
+            ).fillna(0).astype(int)
 
     @classmethod
     def _validate_schema(cls, df: pd.DataFrame) -> None:
