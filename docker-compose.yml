@@ -9,7 +9,7 @@ services:
       - ./data:/app/data
     environment:
       - PYTHONUNBUFFERED=1
-      - DECISION_THRESHOLD=${DECISION_THRESHOLD:-0.25}
+      - DECISION_THRESHOLD=${DECISION_THRESHOLD:-0.46}
       - PSI_ALERT_THRESHOLD=${PSI_ALERT_THRESHOLD:-0.2}
     restart: unless-stopped
 

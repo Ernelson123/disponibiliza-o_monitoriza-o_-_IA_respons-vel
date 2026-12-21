@@ -16,7 +16,7 @@ RANDOM_STATE = 42
 
 # Business Logic: Centralized Threshold (Tuned in Phase 8)
 # Reads from environment variable (for production tuning) or defaults to the optimized 0.25
-DECISION_THRESHOLD = float(os.getenv("DECISION_THRESHOLD", 0.25))
+DECISION_THRESHOLD = float(os.getenv("DECISION_THRESHOLD", 0.46))
 
 # Monitoring: Number of requests to keep in the drift sliding window
 DRIFT_WINDOW_SIZE = 500

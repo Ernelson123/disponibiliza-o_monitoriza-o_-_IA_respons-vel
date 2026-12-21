@@ -144,8 +144,9 @@ def test_totalcharges_blank_space():
     assert response.status_code == 200
 
 
-def test_business_threshold_0_25():
-    """Test that the business threshold (0.25) is applied, not the default 0.5."""
+def test_business_threshold_applied():
+    """The API must apply the configured business threshold, not 0.5."""
+    from churn.config import DECISION_THRESHOLD
     payload = {
         "Partner": "No", "Dependents": "No",
         "tenure": 1, "PhoneService": "Yes", "MultipleLines": "No",
@@ -157,11 +158,8 @@ def test_business_threshold_0_25():
     response = client.post("/predict", json=payload)
     assert response.status_code == 200
     data = response.json()
-    
-    if data["churn_probability"] >= 0.25:
-        assert data["predicted_class"] == "churn"
-    else:
-        assert data["predicted_class"] == "no_churn"
+    expected = "churn" if data["churn_probability"] >= DECISION_THRESHOLD else "no_churn"
+    assert data["predicted_class"] == expected
 
 
 def test_rejects_negative_tenure():
