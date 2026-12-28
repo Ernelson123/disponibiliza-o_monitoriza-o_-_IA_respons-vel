@@ -9,13 +9,13 @@ on:
 jobs:
   test-and-security:
     runs-on: ubuntu-latest
-    
+
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
 
     - name: Set up Python 3.13
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b  # v5.3.0
       with:
         python-version: '3.13'
         cache: 'pip'
@@ -40,12 +40,12 @@ jobs:
       run: |
         python -m pytest tests/ -v
 
-    - name: Security Audit (pip-audit)
+    - name: Security Audit (pip-audit) — BLOCKING
       run: |
         pip install pip-audit
-        pip-audit || echo "⚠️ pip-audit found issues (non-blocking)"
+        pip-audit -r requirements.txt
 
-    - name: Static Analysis (Bandit)
+    - name: Static Analysis (Bandit) — BLOCKING
       run: |
         pip install bandit
         bandit -r src/ -ll

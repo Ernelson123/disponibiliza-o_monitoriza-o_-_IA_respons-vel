@@ -1,31 +1,26 @@
 # Fase 10: Dockerfile para a API de Churn
-# Usamos python:3.13-slim para manter a imagem leve e segura
+# python:3.13-slim (imagem leve, tag fixa, não :latest)
 FROM python:3.13-slim
 
-# Definir diretório de trabalho
 WORKDIR /app
 
-# Copiar apenas os requisitos primeiro (para aproveitar o cache do Docker)
+# Dependências primeiro (cache)
 COPY requirements.txt .
-
-# Instalar dependências
-# --no-cache-dir reduz o tamanho da imagem
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copiar o código fonte
+# Código + pacote local
 COPY src/ ./src/
 COPY pyproject.toml .
+RUN pip install --no-cache-dir -e .
 
-# Instalar o nosso pacote local em modo editável (ou normal)
-RUN pip install -e .
-
-# Copiar o modelo treinado (Opcional: podes também montar via volume)
-# Se o modelo mudar frequentemente, é melhor montar via docker-compose (ver abaixo)
+# Modelo treinado
 COPY models/ ./models/
 
-# Expor a porta da API
+# Segurança: correr como utilizador não-root (least privilege)
+RUN useradd --create-home --uid 1000 appuser \
+    && chown -R appuser:appuser /app
+USER appuser
+
 EXPOSE 8000
 
-# Comando para iniciar o servidor Uvicorn
-# --host 0.0.0.0 é obrigatório para o Docker aceitar conexões externas
 CMD ["uvicorn", "churn.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
