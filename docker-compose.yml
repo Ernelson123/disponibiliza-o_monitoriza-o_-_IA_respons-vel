@@ -1,3 +1,5 @@
+name: churn-service
+
 services:
   api:
     build: .

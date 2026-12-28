@@ -1,23 +1,34 @@
-.PHONY: setup train test up down logs clean
+VENV := .venv
+PY := $(VENV)/bin/python
+PIP := $(VENV)/bin/pip
+
+.PHONY: setup data-synthetic train test up down logs clean
 
 # Configura o ambiente local (clone limpo)
 setup:
 	@echo "🔧 Setting up environment..."
-	cp .env.example .env
-	python3.13 -m venv .venv
-	source .venv/bin/activate && pip install -r requirements.txt && pip install -r requirements-dev.txt && pip install -e .
-	@echo "✅ Environment ready. Run 'make train' to generate the model."
+	cp -n .env.example .env || true
+	python3.13 -m venv $(VENV)
+	$(PIP) install --upgrade pip
+	$(PIP) install -r requirements.txt
+	$(PIP) install -r requirements-dev.txt
+	$(PIP) install -e .
+	@echo "✅ Environment ready. Run 'make data-synthetic' then 'make train'."
+
+# Gera dataset sintético (para clone limpo / CI, sem expor o dataset real)
+data-synthetic:
+	$(PY) scripts/generate_synthetic.py
 
 # Treina o modelo e gera a referência de drift
 train:
 	@echo "🧠 Training model..."
-	python scripts/train.py
+	$(PY) scripts/train.py
 	@echo "✅ Model trained and drift reference generated."
 
 # Corre os testes
 test:
 	@echo "🧪 Running tests..."
-	python -m pytest tests/ -v
+	$(PY) -m pytest tests/ -v
 
 # Sobe a infraestrutura Docker
 up:
@@ -36,5 +47,5 @@ logs:
 
 # Limpa artefactos
 clean:
-	rm -rf .venv __pycache__ .pytest_cache
+	rm -rf $(VENV) __pycache__ .pytest_cache
 	find . -type d -name "__pycache__" -exec rm -rf {} +
