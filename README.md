@@ -1,4 +1,4 @@
-# Churn Service — Previsão de Churn com MLOps e IA Responsável
+# 📉 Churn Service — Previsão de Churn com MLOps e IA Responsável
 
 [![CI](https://github.com/Ernelson123/disponibiliza-o_monitoriza-o_-_IA_respons-vel/actions/workflows/ci.yml/badge.svg)](https://github.com/Ernelson123/disponibiliza-o_monitoriza-o_-_IA_respons-vel/actions)
 ![Python](https://img.shields.io/badge/Python-3.13-blue?logo=python&logoColor=white)
@@ -9,7 +9,7 @@
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?logo=scikitlearn&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-> Serviço de IA para prever o churn (abandono) de clientes de telecomunicações, com monitorização de data drift, explicabilidade baseada em coeficientes e práticas de IA Responsável (RGPD e AI Act).
+> Serviço de IA para prever o *churn* (abandono) de clientes de telecomunicações, com monitorização de *drift* baseada em janelas, explicabilidade por coeficientes e práticas de IA Responsável (RGPD e AI Act).
 
 ## Índice
 
@@ -21,59 +21,61 @@
 - [Monitorização](#-monitorização)
 - [IA Responsável](#-ia-responsável)
 - [Resultados](#-resultados)
+- [Metodologia de threshold](#-metodologia-de-threshold)
 - [Estrutura do projeto](#-estrutura-do-projeto)
 - [Roadmap](#-roadmap-crisp-dm--mlops)
 - [Testes](#-testes)
+- [Limitações](#-limitações)
 - [Licença](#-licença)
 - [Autor](#-autor)
 
 ---
 
-## O problema
+## 🎯 O problema
 
 No dataset usado, cerca de 27% dos clientes abandonam a operadora. Um modelo ingénuo que previsse sempre "fica" teria **73% de accuracy**, mas não detetaria um único abandono. Este projeto responde com:
 
 - métricas adequadas a classes desequilibradas (**PR-AUC** e **Recall**);
-- threshold de decisão ajustado ao custo de negócio (**0.25**);
-- monitorização de **outliers** em tempo real (detecção baseada em percentis q10/q90);
+- threshold de decisão escolhido por **validação cruzada no treino**, com restrição de capacidade da equipa;
+- monitorização de **drift sobre janelas de pedidos** (não por cliente);
 - explicações locais de cada previsão via coeficientes do modelo.
 
 ---
 
-## Destaques
+## ✨ Destaques
 
 | Área | Implementação |
 |------|---------------|
-| Modelo | Logistic Regression (ROC-AUC 0.8407 · PR-AUC 0.6330) |
-| API | FastAPI + Pydantic v2 com `Literal` (validação estrita, erro 422) |
-| Contentorização | Docker Compose (API, Prometheus e Grafana) |
-| Monitorização | Prometheus (latência, contagens) + dashboard Grafana |
-| Drift | Detecção de outliers baseada em percentis (q10/q90) |
-| Explicabilidade | Top 3 fatores via coeficientes × valores (SHAP-equivalente para modelos lineares) |
-| Segurança | `skops.io` com allowlist explícita de tipos, `pip-tools` com hashes, `pip-audit`, `bandit` |
-| IA Responsável | `gender` e `SeniorCitizen` **excluídos do treino**, RGPD, AI Act |
-| CI/CD | GitHub Actions (32 testes + auditorias de segurança) |
+| 🧠 Modelo | Logistic Regression (ROC-AUC 0.8408 · PR-AUC 0.6315) |
+| ⚙️ API | FastAPI + Pydantic v2 com `Literal` e limites (validação estrita, erro 422) |
+| 📦 Contentorização | Docker Compose (API, Prometheus e Grafana) |
+| 📊 Monitorização | Prometheus (latência, contagens) + dashboard Grafana provisionado por JSON |
+| 🔍 Drift | Score de anomalia por janela deslizante (percentis q10/q90 do treino) |
+| 💡 Explicabilidade | Top 3 fatores via coeficiente × valor (modelos lineares) |
+| 🔒 Segurança | `skops.io` com allowlist explícita de tipos, `pip-tools` com hashes, `pip-audit`, `bandit` |
+| 🤖 IA Responsável | `gender` e `SeniorCitizen` **excluídos do treino**, RGPD, AI Act |
+| 🔄 CI/CD | GitHub Actions (32 testes + auditorias de segurança) |
 
 ---
 
-## Arquitetura
+## 🏗️ Arquitetura
 
 ```mermaid
 flowchart TD
     C[Cliente] -->|POST /predict| API["API FastAPI<br/>(Pydantic v2 com Literal)"]
     API --> MS["ModelService<br/>(skops.io com allowlist)"]
-    API --> DM["DriftMonitor<br/>(Outlier Detection q10/q90)"]
+    API --> DM["DriftMonitor<br/>(janela deslizante)"]
     API --> MC["MetricsCollector<br/>(prometheus-client)"]
     MS --> LR[Logistic Regression + Coeficientes]
     DM --> REF[(drift_reference.json)]
     MC --> M["/metrics"]
     P[Prometheus] -->|scrape| M
-    G["Grafana (dashboard)"] -->|consulta| P
+    G["Grafana (provisionado)"] -->|consulta| P
 ```
 
 ---
 
-## Quick start
+## 🚀 Quick start
 
 ### Pré-requisitos
 
@@ -87,7 +89,7 @@ flowchart TD
 git clone <teu-repo>
 cd churn-service
 make setup   # Cria .env, venv e instala dependências
-make train   # Treina o modelo e gera drift_reference.json
+make train   # Treina, escolhe threshold por CV e gera drift_reference.json
 make test    # Corre os 32 testes
 make up      # Sobe API, Prometheus e Grafana
 ```
@@ -100,15 +102,15 @@ make up      # Sobe API, Prometheus e Grafana
 | Swagger UI | http://localhost:8000/docs |
 | Métricas | http://localhost:8000/metrics |
 | Prometheus | http://localhost:9090 |
-| Grafana | http://localhost:3000 (`admin` / `Admin_Secure_2026!`) |
+| Grafana | http://localhost:3000 (`admin` / `admin`, apenas para uso local) |
 
 ---
 
-## API
+## 📡 API
 
 ### `POST /predict`
 
-**Nota:** `gender` e `SeniorCitizen` **nãο ѕãо nесеѕѕárіοѕ** (ехсluídоs рοr fairness).︋
+**Nota:** `gender` e `SeniorCitizen` **não são aceites** (excluídos por fairness).
 
 Pedido:
 
@@ -138,14 +140,14 @@ Resposta (`200 OK`):
 
 ```json
 {
-  "churn_probability": 0.9099,
+  "churn_probability": 0.7948,
   "predicted_class": "churn",
   "model_version": "v1.0.0",
   "top_factors": ["tenure", "InternetService_Fiber optic", "Contract_Month-to-month"]
 }
 ```
 
-Se o pedido não respeitar o schema (ex: `tenure: 9999`,︎ `InternetService: "5G_Future"`),︎ a resposta é `422 Unprocessable Entity`.‪
+Se o pedido não respeitar o schema (ex: `tenure: 9999`, `InternetService: "5G_Future"`, campos em falta), a resposta é `422 Unprocessable Entity`.
 
 ### Outros endpoints
 
@@ -157,7 +159,7 @@ Se o pedido não respeitar o schema (ex: `tenure: 9999`,︎ `InternetService: "5
 
 ---
 
-## Monitorização
+## 📊 Monitorização
 
 ### Métricas Prometheus
 
@@ -165,39 +167,40 @@ Se o pedido não respeitar o schema (ex: `tenure: 9999`,︎ `InternetService: "5
 |---------|------|-----------|
 | `churn_predictions_total` | Counter | Total de pedidos (labels: `endpoint`, `status`) |
 | `churn_prediction_latency_seconds` | Histogram | Latência de previsão |
-| `churn_drift_alerts_total` | Counter | Alertas de outlier disparados |
-| `churn_drift_psi{feature=...}` | Gauge | Score de anomalia por feature (0-100%) |
+| `churn_drift_alerts_total` | Counter | Alertas de drift disparados (janela) |
+| `churn_drift_psi{feature=...}` | Gauge | Score de anomalia por feature (0-1) |
 
 ### Dashboard Grafana: *Churn Service Monitor*
 
-| Painel | Thresholds |
-|--------|------------|
-| Total Predictions | saudável |
-| Drift Alerts | 0 · 1 · 3 ou mais |
-| PSI per Feature | < 10% · 10-20% · > 20% |
+Provisionado automaticamente a partir de `grafana/dashboards/churn_monitor.json`.
 
-**Nota técnica:** O painel "PSI per Feature" mostra na realidade um **score de anomalia baseado em percentis** (q10/q90 do treino).​ O PSI matemático real exige agregação temporal em lotes.⁠ Esta imрlеmеntação funсіοnа сomо *Εarly Wаrnіng System* раrа οutlierѕ em tempο real.⁠
+| Painel | Leitura |
+|--------|---------|
+| Total Predictions | pedidos reais de negócio |
+| Drift Alerts | alertas de janela |
+| PSI per Feature | score de anomalia por feature |
+
+**Nota técnica:** o gauge "PSI per Feature" é um **score de anomalia em tempo real baseado em percentis** (q10/q90 do treino), calculado sobre uma **janela deslizante de pedidos**. Não é o PSI batch matemático (que exige agregação temporal); esse fica no roadmap. Um punhado de outliers não alarma o sistema; só uma mudança sustentada na distribuição da janela alarma.
 
 ---
 
-## IA Responsável
+## 🤖 IA Responsável
 
 ### Equidade
 
-- `gender` e `SeniorCitizen` são **excluídos do treino** para evitar discriminação direta.︆
-- **Limitação reconhecida:** Outras features podem funcionar como *proxies* (ex: `PaymentMethod` pode correlacionar com género).︄ Uma аudіtοrіа de equіdade pοst-hоc é necessária.︇
-- **Roadmap:** Retreinar sem estas features e comparar performance vs fairness.⁯
+- `gender` e `SeniorCitizen` são **excluídos do treino** para evitar discriminação direta.
+- **Limitação reconhecida:** outras features podem funcionar como *proxies* (ex: `PaymentMethod` pode correlacionar com género); uma auditoria de equidade post-hoc é necessária (roadmap).
 
 ### Privacidade (RGPD)
 
-- Dataset fictício (IBM), tratado como se contivesse dados pessoais.‭
-- Logs sem dados pessoais,⁡ apenas métricas agregadas.‎
-- CSV fora do controlo de versões (`.gitignore`).⁫
+- Dataset fictício (IBM), tratado como se contivesse dados pessoais.
+- Logs sem dados pessoais, apenas métricas agregadas.
+- CSV fora do controlo de versões (`.gitignore`).
 
 ### AI Act (Regulamento (UE) 2024/1689)
 
-- Enquadrado pelo projeto como sistema de risco mínimo.︃
-- **Nota:** Α аfіrmaçãο de сonfоrmidаde é baseada еm prіnсíріoѕ gerаіѕ.︃ Uma аnálise јurídica formаl não fοi rеаlizadа.︇
+- Enquadrado pelo projeto como sistema de risco mínimo.
+- **Nota:** não foi realizada análise jurídica formal; a conformidade é baseada em princípios gerais.
 
 ### Segurança da cadeia de abastecimento
 
@@ -210,92 +213,97 @@ Se o pedido não respeitar o schema (ex: `tenure: 9999`,︎ `InternetService: "5
 
 ---
 
-## Resultados
+## 📈 Resultados
 
-### Comparação de modelos (threshold 0.5)
+Avaliação no conjunto de teste, **tocado uma única vez** (threshold escolhido no treino).
 
-| Modelo | PR-AUC | ROC-AUC | Recall | Accuracy |
-|--------|--------|---------|--------|----------|
-| Dummy (baseline) | 0.2654 | 0.5000 | 0.0000 | 0.7346 |
-| **Logistic Regression** | **0.6330** | **0.8407** | **0.7807** | 0.7353 |
+| Modelo | PR-AUC | ROC-AUC | Recall | Precision | Accuracy |
+|--------|--------|---------|--------|-----------|----------|
+| Dummy (baseline prior) | 0.2654 | 0.5000 | 0.0000 | - | 0.7346 |
+| **Logistic Regression** | **0.6315** | **0.8408** | **0.6070** | **0.6102** | **0.7928** |
 
-A PR-AUC do baseline corresponde à proporção de churn no conjunto de teste.​
+A PR-AUC do baseline corresponde à proporção de churn no conjunto de teste.
 
-### Impacto do threshold
-
-| Threshold | Recall | Falsos negativos |
-|-----------|--------|------------------|
-| 0.50 | 0.781 | 81 |
-| 0.25 | 0.939 | 23 |
-
-Baixar o threshold para 0.25 reduz em **71% os falsos negativos** (clientes em risco não detetados), à custa de mais falsos positivos. A troca compensa com os custos assumidos: cerca de 20 EUR por um desconto desnecessário contra cerca de 500 EUR por um abandono não detetado.⁭
-
-**Limitação:** A matriz de custos assume que um desconto de 20 EUR retém sempre o cliente.⁬ Em produção real,⁢ seria necessário considerar taxa de retenção e capacidade da equipa.︂
+Matriz de confusão (threshold 0.46): TN=890, FP=145, FN=147, TP=227. Taxa de alerta 26.4%.
+Calibração: média das probabilidades previstas **0.268** vs prevalência real **0.265**.
 
 ---
 
-## Estrutura do projeto
+## 🎚️ Metodologia de threshold
+
+- O threshold é escolhido por **validação cruzada (5-fold, out-of-fold) apenas no TREINO**; o teste é avaliado uma única vez no final.
+- `class_weight='balanced'` foi **removido**: inflacionava as probabilidades (média ~0.42 vs real ~0.27). Sem ele, a regressão logística é naturalmente calibrada.
+- Modelo de custo realista:
+  - FN = 500 EUR (lifetime value perdido); FP = 20 EUR (desconto de retenção).
+  - **Taxa de retenção r = 0.30**: um desconto só retém o cliente com probabilidade r.
+  - **Capacidade da equipa = 25%**: fração máxima de clientes contactáveis.
+- Sem a restrição de capacidade, o custo puro empurrava o threshold para 0.05 (alertar ~73% dos clientes), operacionalmente inviável. A restrição produz **threshold 0.46** (alertar ~26%).
+
+---
+
+## 📁 Estrutura do projeto
 
 ```text
 churn-service/
 ├── .github/workflows/ci.yml      # CI: testes + auditorias
 ├── .env.example                  # Template de variáveis de ambiente
+├── Makefile                      # setup / train / test / up
 ├── data/
 │   ├── raw/telco_churn.csv       # Dataset (não versionado)
-│   └── drift_reference.json      # Referência estatística para drift
+│   └── drift_reference.json      # Referência estatística (treino)
 ├── models/
 │   └── best_model_LogisticRegression.skops
+├── reports/
+│   ├── experimentos.csv
+│   └── chosen_threshold.json
+├── grafana/
+│   ├── dashboards/churn_monitor.json
+│   └── provisioning/
 ├── scripts/
-│   ├── train.py                  # Treino offline
-│   ├── evaluate.py               # Avaliação + threshold
+│   ├── train.py                  # Treino + threshold por CV
+│   ├── evaluate.py               # Avaliação
 │   └── generate_synthetic.py     # Dataset sintético para CI
 ├── src/churn/
 │   ├── api/
 │   │   ├── main.py               # Aplicação FastAPI
-│   │   ├── schemas.py            # Modelos Pydantic com Literal
+│   │   ├── schemas.py            # Pydantic com Literal
 │   │   └── service.py            # ModelService + skops allowlist
-│   ├── config.py                 # Caminhos e constantes
+│   ├── config.py
 │   ├── data.py                   # DatasetLoader (validação)
-│   ├── drift.py                  # DriftMonitor (outlier detection)
+│   ├── drift.py                  # DriftMonitor (janela)
 │   ├── metrics.py                # Métricas Prometheus
 │   └── preprocessing.py          # Pipeline + referência de drift
-├── tests/
-│   ├── test_api.py               # 12 testes de API
-│   ├── test_data.py              # 7 testes de dados
-│   ├── test_preprocessing.py     # 6 testes de preprocessing
-│   ├── test_schema_validation.py # 1 teste de validação híbrida
-│   └── test_placeholder.py       # 5 testes de ambiente
-├── docker-compose.yml            # API + Prometheus + Grafana
+├── tests/                        # 32 testes
+├── docker-compose.yml
 ├── Dockerfile
-├── Makefile                      # Comandos de setup, train, test, up
 ├── prometheus.yml
 ├── pyproject.toml
 ├── requirements.txt
 ├── requirements-dev.txt
-├── shell.nix                     # Ambiente NixOS reprodutível
-└── DIARIO.md                     # Diário de bordo (CRISP-DM)
+├── shell.nix
+└── DIARIO.md
 ```
 
 ---
 
-## Roadmap (CRISP-DM + MLOps)
+## 🗺️ Roadmap (CRISP-DM + MLOps)
 
 | Fase | Entregável | Estado |
 |------|------------|--------|
 | 1–2 | Setup + EDA | Concluído |
 | 3–6 | Dados, preparação e referência de drift | Concluído |
-| 7–8 | Modelação + threshold de negócio | Concluído |
+| 7–8 | Modelação + threshold por CV | Concluído |
 | 9–10 | API FastAPI, Docker e CI/CD | Concluído |
 | 11 | Métricas Prometheus | Concluído |
-| 12 | Drift Monitor (outlier detection) | Concluído |
+| 12 | Drift Monitor (janela) | Concluído |
 | 13 | Explicabilidade via coeficientes | Concluído |
-| 14 | Dashboard Grafana | Concluído |
-| 15 | Correções de revisão (fairness, segurança, validação) | Concluído |
+| 14 | Dashboard Grafana provisionado | Concluído |
+| 15 | Correções de revisão (fairness, segurança, validação, threshold) | Concluído |
 | 16 | Entrega final + relatório | Em curso |
 
 ---
 
-## Testes
+## 🧪 Testes
 
 ```bash
 python -m pytest tests/ -v --cov=src/
@@ -304,19 +312,28 @@ python -m pytest tests/ -v --cov=src/
 **32 testes** cobrem:
 - **API** (12): health, previsão válida, validação 422, outliers, categorias desconhecidas, threshold
 - **Dados** (7): schema, categorias, IBM bug, file not found, empty dataframe
-- **Preprocessing** (6): estrutura pipeline, NaN, unknown category, determinismo, data leakage, drift reference
+- **Preprocessing** (7): estrutura, NaN, unknown category, determinismo, data leakage, drift reference
 - **Validação híbrida** (1): schema sintético vs real
 - **Ambiente** (5): Python version, imports, dependências, modelo, drift reference
 
 ---
 
-## Licença
+## ⚠️ Limitações
 
-Código sob licença MIT. O dataset *Telco Customer Churn* não está incluído neste repositório por questões de licença. Descarrega-o do [Kaggle](https://www.kaggle.com/blastchar/telco-customer-churn) e guarda-o como `data/raw/telco_churn.csv`.⁬
+- O score de drift é um early-warning por janela, não PSI batch.
+- A matriz de custos assume taxa de retenção fixa; em produção seria estimada causalmente.
+- Auditoria de equidade post-hoc e calibração formal (CalibratedClassifierCV) ficam no roadmap.
+- Sem autenticação ativa na API (protótipo académico).
 
 ---
 
-## Autor
+## 📜 Licença
 
-**Ernelson Barros**, Engenharia Informática, ISLA Gaia  
-Unidade curricular: Inteligência Artificial · Docente: Prof.︇ Jorge Duque
+Código sob licença MIT. O dataset *Telco Customer Churn* não está incluído neste repositório por questões de licença. Descarrega-o do [Kaggle](https://www.kaggle.com/blastchar/telco-customer-churn) e guarda-o como `data/raw/telco_churn.csv`.
+
+---
+
+## 👤 Autor
+
+**Ernelson Barros**, Engenharia Informática, ISLA Gaia
+Unidade curricular: Inteligência Artificial · Docente: Prof. Jorge Duque
