@@ -48,13 +48,13 @@ No dataset usado, cerca de 27% dos clientes abandonam a operadora. Um modelo ing
 |------|---------------|
 | 🧠 Modelo | Logistic Regression (ROC-AUC 0.8408 · PR-AUC 0.6315) |
 | ⚙️ API | FastAPI + Pydantic v2 com `Literal` e limites (validação estrita, erro 422) |
-| 📦 Contentorização | Docker Compose (API, Prometheus e Grafana) |
+| 📦 Contentorização | Docker Compose (API non-root, Prometheus e Grafana com imagens pinadas) |
 | 📊 Monitorização | Prometheus (latência, contagens) + dashboard Grafana provisionado por JSON |
 | 🔍 Drift | Score de anomalia por janela deslizante (percentis q10/q90 do treino) |
 | 💡 Explicabilidade | Top 3 fatores via coeficiente × valor (modelos lineares) |
-| 🔒 Segurança | `skops.io` com allowlist explícita de tipos, `pip-tools` com hashes, `pip-audit`, `bandit` |
+| 🔒 Segurança | `skops.io` com allowlist explícita, `pip-tools` com hashes, `pip-audit` bloqueante, `bandit`, contentor non-root, actions por SHA |
 | 🤖 IA Responsável | `gender` e `SeniorCitizen` **excluídos do treino**, RGPD, AI Act |
-| 🔄 CI/CD | GitHub Actions (32 testes + auditorias de segurança) |
+| 🔄 CI/CD | GitHub Actions (32 testes + auditorias de segurança bloqueantes) |
 
 ---
 
@@ -81,17 +81,18 @@ flowchart TD
 
 - Python 3.13
 - Docker e Docker Compose
-- O dataset em `data/raw/telco_churn.csv` (não versionado, ver [Licença](#-licença))
+- O dataset em `data/raw/telco_churn.csv` (não versionado, ver [Licença](#-licença)); em alternativa usa `make data-synthetic`
 
 ### 1. Clone e Setup (Primeira vez)
 
 ```bash
 git clone <teu-repo>
 cd churn-service
-make setup   # Cria .env, venv e instala dependências
-make train   # Treina, escolhe threshold por CV e gera drift_reference.json
-make test    # Corre os 32 testes
-make up      # Sobe API, Prometheus e Grafana
+make setup            # Cria .env, venv e instala dependências (POSIX-safe)
+make data-synthetic   # Dataset sintético (opcional, se não tiveres o real)
+make train            # Treina, escolhe threshold por CV e gera drift_reference.json
+make test             # Corre os 32 testes
+make up               # Sobe API, Prometheus e Grafana
 ```
 
 ### 2. Acesso aos Serviços
@@ -147,7 +148,7 @@ Resposta (`200 OK`):
 }
 ```
 
-Se o pedido não respeitar o schema (ex: `tenure: 9999`, `InternetService: "5G_Future"`, campos em falta), a resposta é `422 Unprocessable Entity`.
+Se o pedido não respeitar o schema (ex: `tenure: 9999`, `InternetService: "5G_Future"`, campos em falta), a resposta é `422 Unprocessable Entity`. Erros internos devolvem `500` com mensagem genérica (detalhes apenas nos logs do servidor).
 
 ### Outros endpoints
 
@@ -202,14 +203,17 @@ Provisionado automaticamente a partir de `grafana/dashboards/churn_monitor.json`
 - Enquadrado pelo projeto como sistema de risco mínimo.
 - **Nota:** não foi realizada análise jurídica formal; a conformidade é baseada em princípios gerais.
 
-### Segurança da cadeia de abastecimento
+### Segurança da cadeia de abastecimento e do runtime
 
 | Ameaça | Mitigação |
 |--------|-----------|
-| Dependência maliciosa | `pip-tools` (hashes) + `pip-audit` |
+| Dependência maliciosa | `pip-tools` (hashes) + `pip-audit` **bloqueante** no CI |
 | Modelo adulterado | `skops.io` com **allowlist explícita de tipos** (rejeita tipos não autorizados) |
-| CI comprometida | GitHub Actions com versões fixas |
+| CI comprometida | GitHub Actions **fixadas por SHA** |
 | Input inválido | Pydantic v2 com `Literal` e limites (erro 422) |
+| Fuga de informação em erros | 500 com mensagem genérica; stack trace só no servidor |
+| Contentor comprometido | Utilizador **non-root** (`appuser`); imagens base **pinadas** (sem `:latest`) |
+| Código inseguro | `bandit` bloqueante no CI |
 
 ---
 
@@ -245,9 +249,9 @@ Calibração: média das probabilidades previstas **0.268** vs prevalência real
 
 ```text
 churn-service/
-├── .github/workflows/ci.yml      # CI: testes + auditorias
+├── .github/workflows/ci.yml      # CI: testes + auditorias bloqueantes (actions por SHA)
 ├── .env.example                  # Template de variáveis de ambiente
-├── Makefile                      # setup / train / test / up
+├── Makefile                      # setup / data-synthetic / train / test / up (POSIX-safe)
 ├── data/
 │   ├── raw/telco_churn.csv       # Dataset (não versionado)
 │   └── drift_reference.json      # Referência estatística (treino)
@@ -262,10 +266,10 @@ churn-service/
 ├── scripts/
 │   ├── train.py                  # Treino + threshold por CV
 │   ├── evaluate.py               # Avaliação
-│   └── generate_synthetic.py     # Dataset sintético para CI
+│   └── generate_synthetic.py     # Dataset sintético para CI / clone limpo
 ├── src/churn/
 │   ├── api/
-│   │   ├── main.py               # Aplicação FastAPI
+│   │   ├── main.py               # FastAPI (500 genérico)
 │   │   ├── schemas.py            # Pydantic com Literal
 │   │   └── service.py            # ModelService + skops allowlist
 │   ├── config.py
@@ -274,8 +278,8 @@ churn-service/
 │   ├── metrics.py                # Métricas Prometheus
 │   └── preprocessing.py          # Pipeline + referência de drift
 ├── tests/                        # 32 testes
-├── docker-compose.yml
-├── Dockerfile
+├── docker-compose.yml            # name: churn-service; imagens pinadas
+├── Dockerfile                    # non-root (appuser)
 ├── prometheus.yml
 ├── pyproject.toml
 ├── requirements.txt
@@ -298,7 +302,7 @@ churn-service/
 | 12 | Drift Monitor (janela) | Concluído |
 | 13 | Explicabilidade via coeficientes | Concluído |
 | 14 | Dashboard Grafana provisionado | Concluído |
-| 15 | Correções de revisão (fairness, segurança, validação, threshold) | Concluído |
+| 15 | Correções de revisão (fairness, segurança, validação, threshold, hardening) | Concluído |
 | 16 | Entrega final + relatório | Em curso |
 
 ---
@@ -324,6 +328,7 @@ python -m pytest tests/ -v --cov=src/
 - A matriz de custos assume taxa de retenção fixa; em produção seria estimada causalmente.
 - Auditoria de equidade post-hoc e calibração formal (CalibratedClassifierCV) ficam no roadmap.
 - Sem autenticação ativa na API (protótipo académico).
+- O `pip-audit` bloqueante pode exigir atualização de dependências quando surgem novos CVEs.
 
 ---
 
