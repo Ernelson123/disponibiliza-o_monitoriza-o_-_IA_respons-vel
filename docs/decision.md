@@ -36,7 +36,7 @@
 | **skops.io** | Model serialization | Secure alternative to pickle/joblib (prevents arbitrary code execution - CVE-2024-37065). |
 | **FastAPI + Pydantic v2** | API framework | Automatic strict input validation (HTTP 422 on schema errors); auto-generated `/docs`. |
 | **Docker + docker-compose** | Containerization | 100% reproducibility; orchestrates API, Prometheus, and Grafana. |
-| **Explainability** | Native Coefficients (SHAP-equivalent) | Uses Logistic Regression coefficients for local explanations. Avoids heavy `shap` library dependencies, keeping the Docker container lightweight while maintaining mathematical equivalence for linear models. |
+| **Explainability** | Native Coefficients (local, linear) | Uses Logistic Regression coefficients for local explanations. Avoids heavy `shap` library dependencies, keeping the Docker container lightweight while maintaining mathematical equivalence for linear models. |
 | **Prometheus + Grafana** | Monitoring | Industry-standard metrics collection and real-time visual dashboarding. |
 | **GitHub Actions** | CI/CD | Automated testing, security audits (`pip-audit`, `bandit`), and deterministic builds using **synthetic data generation** to avoid external dependencies. |
 
@@ -49,7 +49,7 @@
 - Precision, F1-Score, ROC-AUC
 - **Accuracy:** Explicitly rejected as a primary decision metric (baseline predicting "no churn" achieves ~73%).
 
-**Decision Threshold:** Tuned from 0.50 to **0.25** based on business cost analysis (False Negatives cost ~500€ vs. False Positives ~20€), reducing missed churners by 71%.
+**Decision Threshold:** **0.46**, selected by 5-fold cross-validation on the TRAIN set with a realistic cost model (FN=500 EUR, FP=20 EUR, retention r=0.30, team capacity 25%). The test set is evaluated once.
 
 ## 5. Responsible AI Scope
 
@@ -66,7 +66,7 @@
 ## 6. Research Questions
 1. **How to detect model degradation without immediate labels?** → Implemented real-time Outlier Detection (Early Warning System) based on training percentiles. Batch PSI and Concept Drift (via Feedback Loop) are planned for the final phase.
 2. **Are there performance differences across demographic subgroups?** → Addressed via Fairness by Exclusion (removing sensitive attributes from training) and post-hoc subgroup analysis.
-3. **Which model best balances performance and explainability?** → Logistic Regression selected over Random Forest due to superior interpretability (native coefficients) and sufficient performance (ROC-AUC 84.14%).
+3. **Which model best balances performance and explainability?** → Logistic Regression selected over Random Forest due to superior interpretability (native coefficients) and sufficient performance (ROC-AUC 84.08%).
 
 ## 7. Project Scope (In/Out)
 

@@ -25,7 +25,7 @@ The dataset is imbalanced (approx. 73% No Churn, 27% Churn). A "Dummy Classifier
 ### 2.3 Cost of Errors (Business Logic)
 - **False Negative (FN):** The model predicts "No Churn", but the customer leaves. **Cost:** High (~500€ - Loss of Lifetime Value).
 - **False Positive (FP):** The model predicts "Churn", but the customer stays. We might offer an unnecessary discount. **Cost:** Low (~20€ - Minor margin reduction).
-- **Conclusion:** We optimize for Recall, accepting a higher False Positive rate. The decision threshold was tuned from 0.50 to **0.25** in Phase 8, reducing missed churners by 71% (from 81 to 23 false negatives).
+- **Conclusion:** We optimize for Recall subject to a team-capacity constraint. The decision threshold (**0.46**) is selected by 5-fold cross-validation on the TRAIN set (out-of-fold), with retention rate 0.30 and capacity 25%; the test set is evaluated once.
 
 ## 3. System Requirements
 
@@ -51,7 +51,7 @@ The dataset is imbalanced (approx. 73% No Churn, 27% Churn). A "Dummy Classifier
    - **Answer:** Addressed via **Fairness by Exclusion** - sensitive attributes (`gender`, `SeniorCitizen`) were intentionally removed from training to prevent disparate treatment. These attributes are retained in the dataset for post-hoc fairness audits.
 
 3. **RQ3 (Trade-off):** Which model architecture best balances predictive performance (PR-AUC) and local explainability?
-   - **Answer:** **Logistic Regression** was selected over Random Forest (Phase 7-8) due to superior interpretability (native coefficients provide SHAP-equivalent explanations without heavy dependencies) and sufficient performance (ROC-AUC 84.14%, PR-AUC 63.13%).
+   - **Answer:** **Logistic Regression** was selected over Random Forest (Phase 7-8) due to superior interpretability (native coefficients provide local coefficient-based explanations without heavy dependencies) and sufficient performance (ROC-AUC 84.08%, PR-AUC 63.15%).
 
 ## 5. Security & Compliance Requirements
 

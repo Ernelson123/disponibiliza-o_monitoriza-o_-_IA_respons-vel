@@ -7,6 +7,8 @@ Methodology (review-corrected):
 - No class_weight='balanced' -> naturally calibrated probabilities.
 - Realistic cost model: retention rate < 1 and a team-capacity constraint,
   so we do not alert an operationally impossible fraction of customers.
+- experimentos.csv has a FIXED schema; one row per run; legacy malformed
+  files are rebuilt instead of appended to.
 """
 import json
 import os
@@ -38,6 +40,13 @@ FP_COST = 20.0           # cost of a retention discount
 RETENTION_RATE = float(os.getenv("RETENTION_RATE", 0.3))   # prob. a discount retains a churner
 TEAM_CAPACITY = float(os.getenv("TEAM_CAPACITY", 0.25))    # max fraction of customers contactable
 
+# Fixed CSV schema (never changes between runs).
+CSV_COLUMNS = [
+    "model", "threshold_cv_train", "pr_auc", "roc_auc", "recall",
+    "precision", "f1", "accuracy", "baseline_pr_auc",
+    "retention_rate", "team_capacity",
+]
+
 
 def business_cost(y_true, probs, threshold):
     pred = probs >= threshold
@@ -62,6 +71,21 @@ def choose_threshold_cv(y_train, oof_probs):
     if best_t is None:                       # capacity too tight: use smallest alert rate
         best_t = float(grid[-1])
     return best_t
+
+
+def append_experiment(row: dict) -> None:
+    """Append exactly one row with a fixed schema; rebuild legacy malformed files."""
+    csv_path = REPORTS_DIR / "experimentos.csv"
+    new = pd.DataFrame([row], columns=CSV_COLUMNS)
+    if csv_path.exists():
+        try:
+            old = pd.read_csv(csv_path)
+            if list(old.columns) != CSV_COLUMNS:
+                raise ValueError("schema mismatch -> rebuild")
+            new = pd.concat([old, new], ignore_index=True)
+        except Exception:
+            pass  # malformed legacy file -> start clean
+    new.to_csv(csv_path, index=False)
 
 
 def main():
@@ -96,7 +120,9 @@ def main():
     prec = precision_score(y_test, pred, zero_division=0)
     f1 = f1_score(y_test, pred)
     acc = accuracy_score(y_test, pred)
-    dummy_pr = average_precision_score(y_test, DummyClassifier(strategy="prior").fit(X_train, y_train).predict_proba(X_test)[:, 1])
+    dummy_pr = average_precision_score(
+        y_test, DummyClassifier(strategy="prior").fit(X_train, y_train).predict_proba(X_test)[:, 1]
+    )
 
     print("\n📊 Test (evaluated once):")
     print(f"   PR-AUC {pr:.4f} (baseline {dummy_pr:.4f}) | ROC-AUC {roc:.4f}")
@@ -107,13 +133,13 @@ def main():
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     sio.dump(pipeline, MODELS_DIR / "best_model_LogisticRegression.skops")
-    pd.DataFrame([{
+
+    append_experiment({
         "model": "LogisticRegression", "threshold_cv_train": threshold,
         "pr_auc": pr, "roc_auc": roc, "recall": rec, "precision": prec,
         "f1": f1, "accuracy": acc, "baseline_pr_auc": dummy_pr,
         "retention_rate": RETENTION_RATE, "team_capacity": TEAM_CAPACITY,
-    }]).to_csv(REPORTS_DIR / "experimentos.csv", mode="a",
-               header=not (REPORTS_DIR / "experimentos.csv").exists(), index=False)
+    })
     (REPORTS_DIR / "chosen_threshold.json").write_text(json.dumps({"threshold": threshold}, indent=2))
     create_drift_reference(X_train, DATA_DIR / "drift_reference.json")
     print(f"\n➡️  Set DECISION_THRESHOLD={threshold:.2f} in .env")
